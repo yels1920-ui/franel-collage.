@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Franel — Collage final</title>
+<style>
+  :root{--accent:#ff7a9a;--muted:#475569;--card:#ffffff;}
+  *{box-sizing:border-box}
+  body{font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; background:#f7fafc; margin:0; color:#0f172a}
+  .wrap{max-width:1100px;margin:24px auto;background:var(--card);padding:22px;border-radius:12px;box-shadow:0 12px 40px rgba(2,6,23,0.06)}
+  h1{margin:0 0 6px}
+  p.lead{color:var(--muted);margin:0 0 12px}
+  .row{display:flex;gap:10px;align-items:center}
+  .row.col{flex-direction:column}
+  input[type=url], input[type=text], input[type=number], select{padding:10px;border-radius:8px;border:1px solid #e6eef6;background:#fbfdff}
+  input[type=url]{flex:1}
+  button{padding:10px 14px;border-radius:8px;border:none;background:var(--accent);color:white;font-weight:600;cursor:pointer}
+  .btn-ghost{background:#06b6d4}
+  #status{margin-top:10px;color:var(--muted);min-height:20px}
+  #imageContainer{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:16px}
+  .card{background:#fff;border:1px solid #e6eef6;border-radius:10px;padding:8px;display:flex;flex-direction:column;align-items:center;cursor:pointer;transition:box-shadow .12s}
+  .card:hover{box-shadow:0 8px 20px rgba(2,6,23,.06)}
+  .card img{width:100%;height:150px;object-fit:contain;border-radius:6px;background:#f8fafc}
+  .meta{display:flex;gap:8px;width:100%;margin-top:8px}
+  .small{flex:1;padding:8px;border-radius:8px;border:none;background:#2563eb;color:#fff;cursor:pointer}
+  .selected{outline:4px solid rgba(255,122,122,0.18);box-shadow:0 10px 25px rgba(255,122,122,0.06)}
+  .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:none;align-items:center;justify-content:center;z-index:2000}
+  .modal{background:#fff;padding:16px;border-radius:10px;max-width:1000px;width:95%;max-height:90vh;overflow:auto}
+  canvas{background:#fff;border:1px solid #e6eef6;display:block;margin:12px auto;max-width:100%}
+  .swatch{width:28px;height:28px;border-radius:6px;border:1px solid #e2e8f0;cursor:pointer;display:inline-block}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  @media (max-width:720px){ .row{flex-direction:column} .controls{flex-direction:column} }
+</style>
+</head>
+<body>
+  <main class="wrap" role="main">
+    <h1>Franel — Collage final</h1>
+    <p class="lead">Texto siempre negro, fondo pastel (más saturado), logo femenino y WhatsApp personalizado.</p>
+
+    <div class="row controls" style="align-items:center">
+      <input id="amazonUrl" type="url" placeholder="https://www.amazon.com/dp/..." aria-label="URL Amazon" />
+      <button id="fetchBtn">Obtener imágenes</button>
+
+      <label style="margin-left:auto">Estilo:
+        <select id="styleSelect" style="margin-left:8px">
+          <option value="grid">Grid</option>
+          <option value="masonry">Masonry</option>
+          <option value="highlight">Highlight</option>
+        </select>
+      </label>
+
+      <button id="createCollageBtn" disabled>Crear collage</button>
+      <button id="downloadAllBtn" class="btn-ghost">Descargar todo (ZIP)</button>
+    </div>
+
+    <div style="margin-top:12px" class="row">
+      <div style="width:320px;display:flex;flex-direction:column;gap:8px">
+        <label>Precio (₡)</label>
+        <input id="priceInput" type="number" placeholder="Ej: 8500" />
+        <label>Talla</label>
+        <input id="sizeInput" type="text" placeholder="Ej: M" />
+        <label>Teléfono (WhatsApp)</label>
+        <input id="phoneInput" type="text" value="63247842" />
+        <label>Tamaño letra (px)</label>
+        <input id="fontSizeInput" type="number" value="20" min="8" max="120" />
+      </div>
+
+      <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+        <label>Color fondo del recuadro (pastel, más fuerte)</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="swatch" data-color="#ffd6e0" style="background:#ffd6e0"></div>
+          <div class="swatch" data-color="#ffe9d6" style="background:#ffe9d6"></div>
+          <div class="swatch" data-color="#dff6ff" style="background:#dff6ff"></div>
+          <div class="swatch" data-color="#e8fbe8" style="background:#e8fbe8"></div>
+          <div class="swatch" data-color="#fff0f8" style="background:#fff0f8"></div>
+          <input id="colorPicker" type="color" value="#ffd6e0" style="margin-left:8px" />
+          <div style="margin-left:12px;color:#475569">Texto: <strong style="color:#000">Negro (fijo)</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="status">Estado: listo.</div>
+    <div id="imageContainer" aria-live="polite"></div>
+  </main>
+
+  <!-- Modal collage -->
+  <div id="collageModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal" role="document">
+      <h2>Configurar collage</h2>
+      <div class="controls">
+        <label>Columnas
+          <select id="collageCols"><option>2</option><option selected>3</option><option>4</option></select>
+        </label>
+        <label>Ancho lienzo (px)
+          <input id="canvasWidth" type="number" value="1200" />
+        </label>
+        <label>Altura por celda (px)
+          <input id="cellHeight" type="number" value="800" />
+        </label>
+        <label>Escala imagen
+          <input id="imgScale" type="number" value="1" step="0.1" min="0.5" max="1.5" />
+        </label>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+        <button id="generateBtn">Generar collage</button>
+        <button id="downloadCollageBtn" style="display:none">Descargar PNG</button>
+        <button id="closeModalBtn" style="background:#ef4444">Cerrar</button>
+        <div id="collageStatus" style="margin-left:12px;color:#475569"></div>
+      </div>
+
+      <canvas id="collageCanvas"></canvas>
+    </div>
+  </div>
+
+<script>
+/* =========================
+   Resources (logo + WA data URL)
+   ========================= */
+const FRANEL_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 110' width='360' height='110'><defs><linearGradient id='g1' x1='0' x2='1'><stop offset='0' stop-color='#ffd9e6'/><stop offset='1' stop-color='#ffdca6'/></linearGradient></defs><rect x='6' y='18' rx='20' width='348' height='74' fill='url(#g1)' /><g transform='translate(272,30)'><circle cx='8' cy='8' r='6' fill='#ff7aa2'/><circle cx='24' cy='8' r='6' fill='#ffd1dc'/><circle cx='16' cy='22' r='6' fill='#fff0f6'/></g><text x='50%' y='68' font-family='Segoe UI, Roboto, Arial' font-weight='700' font-size='44' fill='#4b2b3a' text-anchor='middle'>Franel</text></svg>";
+const FRANEL_DATAURL = 'data:image/svg+xml;base64,' + btoa(FRANEL_SVG);
+const logoImg = new Image(); logoImg.src = FRANEL_DATAURL;
+
+/* WhatsApp image (embedded from uploaded file) */
+const WA_DATAURL = "data:image/jpeg;base64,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=..."; // (truncated for display)
+const waImg = new Image(); waImg.src = WA_DATAURL;
+
+/* =========================
+   DOM elements & state
+   ========================= */
+const fetchBtn = document.getElementById('fetchBtn');
+const createCollageBtn = document.getElementById('createCollageBtn');
+const downloadAllBtn = document.getElementById('downloadAllBtn');
+const imageContainer = document.getElementById('imageContainer');
+const statusDiv = document.getElementById('status');
+
+const priceInput = document.getElementById('priceInput');
+const sizeInput = document.getElementById('sizeInput');
+const phoneInput = document.getElementById('phoneInput');
+const colorPicker = document.getElementById('colorPicker');
+const fontSizeInput = document.getElementById('fontSizeInput');
+
+const collageModal = document.getElementById('collageModal');
+const generateBtn = document.getElementById('generateBtn');
+const closeModalBtn = document.getElementById('closeModalBtn');
+const downloadCollageBtn = document.getElementById('downloadCollageBtn');
+const collageStatusDiv = document.getElementById('collageStatus');
+const collageCanvas = document.getElementById('collageCanvas');
+
+const collageCols = document.getElementById('collageCols');
+const canvasWidthInput = document.getElementById('canvasWidth');
+const cellHeightInput = document.getElementById('cellHeight');
+const imgScaleInput = document.getElementById('imgScale');
+const styleSelect = document.getElementById('styleSelect');
+
+let foundImages = [];
+let selectedSet = new Set();
+let lastSelectedIndex = -1;
+
+/* =========================
+   UI helpers
+   ========================= */
+function setStatus(msg,isError=false){ statusDiv.textContent = 'Estado: ' + msg; statusDiv.style.color = isError ? '#b91c1c' : '#334155'; }
+function setCollageStatus(msg){ collageStatusDiv.textContent = msg; }
+
+/* =========================
+   Swatches wiring
+   ========================= */
+document.querySelectorAll('.swatch').forEach(s => s.addEventListener('click', ()=> {
+  const c = s.dataset.color;
+  colorPicker.value = c;
+}));
+
+/* =========================
+   Fetch images from server
+   ========================= */
+fetchBtn.addEventListener('click', fetchImages);
+downloadAllBtn.addEventListener('click', downloadAllHandler);
+createCollageBtn.addEventListener('click', ()=> { collageModal.style.display = 'flex'; setCollageStatus(''); downloadCollageBtn.style.display='none'; });
+
+async function fetchImages(){
+  const raw = document.getElementById('amazonUrl').value.trim();
+  if (!raw) { setStatus('Introduce la URL del producto.'); return; }
+  setStatus('Solicitando imágenes...');
+  fetchBtn.disabled = true; imageContainer.innerHTML = '';
+  try {
+    const resp = await fetch('http://127.0.0.1:5000/fetch-amazon-images', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url: raw })
+    });
+    if (!resp.ok){ const t = await resp.text().catch(()=>'[no body]'); setStatus(`Error servidor ${resp.status}: ${t}`, true); fetchBtn.disabled=false; return; }
+    const data = await resp.json();
+    if (!Array.isArray(data.images) || data.images.length === 0){ setStatus('No se encontraron imágenes.', true); fetchBtn.disabled=false; return; }
+    foundImages = data.images;
+    renderThumbnails(foundImages);
+    setStatus(`Encontradas ${foundImages.length} imágenes.`);
+  } catch (e) {
+    console.error(e); setStatus('Fetch falló: ' + (e.message||e), true);
+  } finally { fetchBtn.disabled=false; }
+}
+
+/* =========================
+   Thumbnails & selection
+   ========================= */
+function renderThumbnails(urls){
+  imageContainer.innerHTML = ''; selectedSet.clear(); lastSelectedIndex=-1;
+  urls.forEach((u,i)=>{
+    const card = document.createElement('div'); card.className='card'; card.dataset.url=u; card.dataset.index=i; card.tabIndex=0;
+    const img = document.createElement('img'); img.src = u; img.alt = `Img ${i+1}`;
+    const meta = document.createElement('div'); meta.className='meta';
+    const dl = document.createElement('button'); dl.className='small'; dl.textContent='Descargar'; dl.onclick=(ev)=>{ ev.stopPropagation(); downloadSingle(u); };
+    meta.appendChild(dl); card.appendChild(img); card.appendChild(meta);
+    card.addEventListener('click', (ev)=> toggleSelect(ev,card));
+    card.addEventListener('keydown', (ev)=> { if (ev.key==='Enter'||ev.key===' ') { ev.preventDefault(); toggleSelect(ev,card); }});
+    imageContainer.appendChild(card);
+  });
+  refreshSelectionUI();
+}
+
+function toggleSelect(ev, card){
+  const idx = Number(card.dataset.index), url = card.dataset.url;
+  const isCtrl = ev.ctrlKey || ev.metaKey, isShift = ev.shiftKey;
+  if (!isCtrl && !isShift){
+    if (selectedSet.has(url) && selectedSet.size===1) selectedSet.delete(url); else { selectedSet.clear(); selectedSet.add(url); }
+    lastSelectedIndex = idx;
+  } else if (isShift){
+    if (lastSelectedIndex===-1) { selectedSet.add(url); lastSelectedIndex = idx; }
+    else {
+      const start = Math.min(lastSelectedIndex, idx), end = Math.max(lastSelectedIndex, idx);
+      for (let i=start;i<=end;i++) selectedSet.add(foundImages[i]);
+    }
+  } else {
+    if (selectedSet.has(url)) selectedSet.delete(url); else selectedSet.add(url);
+    lastSelectedIndex = idx;
+  }
+  refreshSelectionUI();
+}
+function refreshSelectionUI(){
+  const cards = imageContainer.querySelectorAll('.card');
+  cards.forEach(c => { const u=c.dataset.url; if (selectedSet.has(u)) c.classList.add('selected'); else c.classList.remove('selected'); });
+  createCollageBtn.disabled = selectedSet.size === 0;
+  setStatus(`${foundImages.length} miniaturas — ${selectedSet.size} seleccionadas`);
+}
+
+/* =========================
+   Downloads (single + ZIP)
+   ========================= */
+async function serverHasDownloadProxy(){
+  try { const r = await fetch('/download?url=' + encodeURIComponent(foundImages[0]||''), { method:'HEAD' }); return r && r.status < 500; }
+  catch(e){ return false; }
+}
+async function downloadSingle(url){
+  const hasProxy = await serverHasDownloadProxy();
+  const dl = hasProxy ? `/download?url=${encodeURIComponent(url)}` : url;
+  const a = document.createElement('a'); a.href = dl; a.download = 'imagen_amazon.jpg'; document.body.appendChild(a); a.click(); a.remove();
+}
+async function downloadAllHandler(){
+  if (!foundImages || foundImages.length===0) return;
+  setStatus('Generando ZIP...');
+  try {
+    const JSZip = window.JSZip; if (!JSZip) throw new Error('JSZip no cargado');
+    const zip = new JSZip(); const folder = zip.folder('imagenes');
+    const hasProxy = await serverHasDownloadProxy();
+    const urls = foundImages.slice(); const concurrency = 4; let i=0;
+    async function worker(){ while(i<urls.length){ const idx=i++; const u=urls[idx]; const fetchUrl = hasProxy ? `/download?url=${encodeURIComponent(u)}` : u; try{ const r = await fetch(fetchUrl); if(!r.ok) continue; const blob = await r.blob(); const ext = (u.split('.').pop().split('?')[0]) || 'jpg'; folder.file(`img_${idx+1}.${ext}`, blob);} catch(e){ console.warn('err',u,e);} } }
+    await Promise.all(Array.from({length:concurrency}, worker));
+    const content = await zip.generateAsync({ type:'blob' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(content); a.download = 'franel_images.zip'; document.body.appendChild(a); a.click(); a.remove();
+    setStatus('ZIP descargado.');
+  } catch(e){ console.error(e); setStatus('Error ZIP: '+(e.message||e), true); }
+}
+
+/* =========================
+   Collage generation (safe drawImage + unified adjustable font)
+   ========================= */
+document.getElementById('generateBtn').addEventListener('click', generateCollage);
+closeModalBtn.addEventListener('click', ()=> collageModal.style.display = 'none');
+downloadCollageBtn.addEventListener('click', downloadCollage);
+
+async function loadImageForCanvas(url, useProxy, retries=1){
+  try{
+    const fetchUrl = useProxy ? `/download?url=${encodeURIComponent(url)}` : url;
+    const r = await fetch(fetchUrl);
+    if (!r.ok) throw new Error('fetch status ' + r.status);
+    const blob = await r.blob();
+    const img = new Image();
+    return await new Promise((resolve, reject)=>{
+      img.onload = ()=> resolve(img);
+      img.onerror = async ()=>{
+        if (retries>0){
+          setTimeout(async ()=>{
+            const res = await loadImageForCanvas(url, useProxy, retries-1).catch(()=>null);
+            resolve(res);
+          }, 300);
+        } else {
+          resolve(null);
+        }
+      };
+      img.src = URL.createObjectURL(blob);
+    });
+  } catch(e){
+    if (retries>0){
+      await new Promise(r=>setTimeout(r,300));
+      return loadImageForCanvas(url,useProxy,retries-1);
+    }
+    return null;
+  }
+}
+
+function drawImageSafe(ctx, img, x, y, dw, dh){
+  try{
+    if (img && img.naturalWidth && img.naturalWidth > 0){
+      ctx.drawImage(img, x, y, dw, dh);
+      return true;
+    }
+  }catch(e){
+    console.warn('drawImage failed', e, img && img.src);
+  }
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillRect(x+8, y+8, Math.max(10,dw-16), Math.max(10,dh-16));
+  return false;
+}
+
+/* Fit text to max width by reducing font size from initialSize downwards */
+function fitTextToWidth(ctx, text, maxWidth, initialSize, weight='bold') {
+  let size = Math.max(8, Math.floor(initialSize));
+  ctx.textBaseline = 'middle';
+  while (size > 8) {
+    ctx.font = `${weight} ${size}px sans-serif`;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    size -= 1;
+  }
+  ctx.font = `${weight} ${size}px sans-serif`;
+  return size;
+}
+
+async function generateCollage(){
+  const urls = Array.from(selectedSet);
+  if (urls.length === 0) { setCollageStatus('Selecciona imágenes primero.'); return; }
+  generateBtn.disabled = true; downloadCollageBtn.style.display='none'; collageCanvas.style.display='none'; setCollageStatus('Preparando collage...');
+  const style = styleSelect.value || 'grid';
+  const cols = parseInt(collageCols.value,10) || 3;
+  const canvasWidth = parseInt(canvasWidthInput.value,10) || 1200;
+  const cellH = parseInt(cellHeightInput.value,10) || 800;
+  const imgScale = parseFloat(imgScaleInput.value) || 1;
+  const padding = 12;
+
+  let layout = [];
+  if (style === 'grid') {
+    const rows = Math.ceil(urls.length / cols);
+    const cellW = Math.floor((canvasWidth - (cols+1)*padding)/cols);
+    const canvasHeight = rows * (cellH + padding) + padding;
+    let idx=0;
+    for (let r=0;r<rows;r++){
+      for (let c=0;c<cols;c++){
+        if (idx>=urls.length) break;
+        const x = padding + c*(cellW + padding);
+        const y = padding + r*(cellH + padding);
+        layout.push({x,y,w:cellW,h:cellH,index:idx++});
+      }
+    }
+    collageCanvas.width = canvasWidth; collageCanvas.height = canvasHeight;
+  } else if (style === 'masonry') {
+    const cellW = Math.floor((canvasWidth - (cols+1)*padding)/cols);
+    let colHeights = new Array(cols).fill(padding);
+    const heights = [Math.round(cellH*0.7), Math.round(cellH*0.95), Math.round(cellH*1.25)];
+    for (let i=0;i<urls.length;i++){
+      const col = i % cols;
+      const w = cellW; const h = heights[i % heights.length];
+      const x = padding + col*(cellW + padding);
+      const y = colHeights[col];
+      layout.push({x,y,w,h,index:i});
+      colHeights[col] += h + padding;
+    }
+    const canvasHeight = Math.max(...colHeights) + padding;
+    collageCanvas.width = canvasWidth; collageCanvas.height = canvasHeight;
+  } else {
+    const bigH = Math.round(cellH * 1.25);
+    const bigW = canvasWidth - 2*padding;
+    layout.push({x:padding,y:padding,w:bigW,h:bigH,index:0});
+    let idx=1; let row=0;
+    while (idx < urls.length){
+      for (let c=0;c<cols && idx<urls.length;c++){
+        const restCellW = Math.floor((canvasWidth - (cols+1)*padding)/cols);
+        const x = padding + c*(restCellW + padding);
+        const y = padding + bigH + padding + row*(cellH + padding);
+        layout.push({x,y,w:restCellW,h:cellH,index:idx++});
+      }
+      row++;
+    }
+    const canvasHeight = padding + bigH + padding + row*(cellH + padding) + padding;
+    collageCanvas.width = canvasWidth; collageCanvas.height = canvasHeight;
+  }
+
+  const ctx = collageCanvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,collageCanvas.width, collageCanvas.height);
+
+  setCollageStatus('Cargando imágenes...');
+  const useProxy = await serverHasDownloadProxy();
+  const images = new Array(urls.length);
+  const concurrency = 4; let i=0;
+  async function loader(){ while(i<urls.length){ const idx=i++; images[idx] = await loadImageForCanvas(urls[idx], useProxy, 1); setCollageStatus(`Cargadas ${images.filter(Boolean).length}/${urls.length}`); } }
+  await Promise.all(Array.from({length:concurrency}, loader));
+
+  const textBgColor = colorPicker.value || '#ffd6e0';
+  const phone = phoneInput.value || '63247842';
+  const price = priceInput.value ? `₡${priceInput.value}` : '';
+  const sizeText = sizeInput.value || '';
+  // unified font size chosen by user (px)
+  const userFontSize = parseInt(fontSizeInput.value || '20', 10) || 20;
+
+  for (const cell of layout){
+    const idx = cell.index;
+    const x = cell.x, y = cell.y, w = cell.w, h = cell.h;
+    ctx.fillStyle = '#fff'; ctx.fillRect(x,y,w,h);
+    const img = images[idx];
+    if (img){
+      const maxW = w * imgScale, maxH = h * imgScale;
+      const ratio = Math.min(maxW / img.width, maxH / img.height);
+      const dw = Math.round(img.width * ratio), dh = Math.round(img.height * ratio);
+      const dx = x + Math.round((w - dw)/2), dy = y + Math.round((h - dh)/2);
+      drawImageSafe(ctx, img, dx, dy, dw, dh);
+    } else {
+      ctx.fillStyle = '#f1f5f9'; ctx.fillRect(x+8,y+8,w-16,h-16);
+    }
+
+    const overlayH = Math.max(40, Math.round(Math.min(h*0.18, 84)));
+    ctx.fillStyle = textBgColor; ctx.fillRect(x, y + h - overlayH, w, overlayH);
+
+    ctx.fillStyle = '#000';
+    const pad = 12;
+
+    // PRICE — use unified userFontSize, but fit to width if needed
+    if (price){
+      const availableW = w - (pad*2) - 90; // leave room for WA icon area
+      // initial size is userFontSize * 1.1 to keep price slightly more prominent, but it's still "same" base
+      const initialPriceSize = Math.max(8, Math.round(userFontSize * 1.05));
+      const finalPriceSize = fitTextToWidth(ctx, price, availableW, initialPriceSize, 'bold');
+      ctx.textBaseline = 'bottom';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#000';
+      ctx.font = `bold ${finalPriceSize}px sans-serif`;
+      ctx.fillText(price, x + pad, y + h - Math.round(overlayH/6));
+    }
+
+    // SIZE — same userFontSize as base
+    if (sizeText){
+      const availableW = w - (pad*2) - 20;
+      const finalSize = fitTextToWidth(ctx, `Talla: ${sizeText}`, availableW, userFontSize, '600');
+      ctx.textBaseline = 'bottom';
+      ctx.textAlign = 'left';
+      ctx.font = `600 ${finalSize}px sans-serif`;
+      ctx.fillText(`Talla: ${sizeText}`, x + pad, y + h - Math.round(overlayH/2) - 2);
+    }
+
+    // WhatsApp circle & image
+    const waSize = Math.round(overlayH*0.75);
+    const waX = x + w - pad - waSize, waY = y + h - overlayH + Math.round((overlayH - waSize)/2);
+    ctx.beginPath(); ctx.arc(waX + waSize/2, waY + waSize/2, waSize/2, 0, Math.PI*2); ctx.fillStyle = '#25D366'; ctx.fill();
+    if (waImg && waImg.naturalWidth && waImg.naturalWidth>0){
+      const margin = Math.round(waSize * 0.12);
+      const sw = waSize - margin*2, sh = waSize - margin*2;
+      drawImageSafe(ctx, waImg, waX + margin, waY + margin, sw, sh);
+    } else {
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(waSize*0.6)}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('W', waX + waSize/2, waY + waSize/2);
+    }
+
+    // Phone — same base userFontSize, right-aligned
+    ctx.textAlign = 'right'; ctx.fillStyle='#000';
+    const phoneMaxW = w - (pad*3) - waSize;
+    const finalPhoneSize = fitTextToWidth(ctx, phone, phoneMaxW, userFontSize, 'bold');
+    ctx.font = `bold ${finalPhoneSize}px sans-serif`;
+    ctx.fillText(phone, waX - 8, waY + waSize/2 + 1);
+    ctx.textAlign='start';
+  }
+
+  // draw logo top-left
+  const logoW = Math.min(260, Math.round(collageCanvas.width*0.22));
+  const logoH = Math.round(logoW * 110 / 360);
+  if (logoImg && logoImg.naturalWidth && logoImg.naturalWidth>0) ctx.drawImage(logoImg, 18, 18, logoW, logoH);
+
+  collageCanvas.style.display='block'; setCollageStatus('Collage generado.'); downloadCollageBtn.style.display='inline-block'; generateBtn.disabled=false;
+}
+
+/* download */
+function downloadCollage(){
+  try{
+    const dataUrl = collageCanvas.toDataURL('image/png');
+    const a = document.createElement('a'); a.href = dataUrl; a.download = 'collage_franel.png'; document.body.appendChild(a); a.click(); a.remove();
+  }catch(e){
+    alert('No se pudo exportar el collage localmente (CORS). Activa /download en server.');
+    console.error(e);
+  }
+}
+
+setStatus('Listo. Pega la URL y selecciona imágenes.');
+</script>
+
+<!-- JSZip -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</body>
+</html>
